@@ -1,0 +1,53 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Проект лежит в zip-архиве в корне репозитория: распаковываем и находим папку с settings.gradle.kts
+      - name: Unzip project
+        run: |
+          ZIP=$(ls *.zip | head -1)
+          echo "Архив: $ZIP"
+          unzip -q "$ZIP" -d project
+          SETTINGS=$(find project -name settings.gradle.kts | head -1)
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle --no-daemon assembleDebug
+
+      - name: Rename APK
+        run: cp "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" Durak.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Durak-apk
+          path: Durak.apk
+
+      # Готовый APK появится во вкладке Releases, его можно скачать прямо с телефона
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Дурак, сборка ${{ github.run_number }}
+          files: Durak.apk
